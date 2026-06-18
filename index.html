@@ -1,0 +1,504 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>定型文ジェネレーター｜日報・シフト変更・出社依頼</title>
+<style>
+  :root{
+    --blue:#1a6fe0;
+    --blue-deep:#0d4a8a;
+    --ink:#1f2933;
+    --muted:#5b6b7b;
+    --line:#d6dde5;
+    --bg:#f4f7fb;
+    --green:#0f9d58;
+    --radius:10px;
+  }
+  *{box-sizing:border-box;margin:0;padding:0;}
+  body{
+    font-family:"Hiragino Kaku Gothic ProN","Yu Gothic","Meiryo",sans-serif;
+    color:var(--ink);
+    background:var(--bg);
+    line-height:1.7;
+    padding:20px 14px 60px;
+  }
+  .wrap{max-width:640px;margin:0 auto;}
+
+  /* タブ */
+  .tabs{display:flex;gap:6px;margin-bottom:18px;}
+  .tab{
+    flex:1;text-align:center;padding:11px 6px;cursor:pointer;
+    background:#fff;border:1px solid var(--line);border-radius:var(--radius);
+    font-weight:700;color:var(--muted);font-size:15px;user-select:none;
+    transition:.15s;
+  }
+  .tab.active{background:var(--blue);color:#fff;border-color:var(--blue);}
+
+  /* カード */
+  .card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:22px 20px;}
+  .card[hidden]{display:none;}
+
+  h1{display:flex;align-items:center;gap:10px;font-size:22px;margin-bottom:22px;}
+  h1::before{content:"";width:5px;height:24px;background:var(--blue);border-radius:3px;}
+
+  .field{margin-bottom:22px;}
+  .field>label.title{display:block;font-weight:700;color:#33404d;margin-bottom:9px;font-size:15px;}
+
+  /* 入力部品 */
+  input[type=text],input[type=date],select,textarea{
+    font:inherit;color:var(--ink);background:#fff;
+    border:1px solid var(--line);border-radius:var(--radius);
+    padding:9px 11px;
+  }
+  input[type=date],select{height:42px;}
+  select{cursor:pointer;}
+  textarea{width:100%;min-height:92px;resize:vertical;}
+  input[type=text]{width:100%;}
+  input:focus,select:focus,textarea:focus{outline:2px solid var(--blue);outline-offset:0;border-color:var(--blue);}
+
+  .radio-row{display:flex;gap:26px;}
+  .radio-row label{display:flex;align-items:center;gap:7px;cursor:pointer;font-size:15px;}
+  .radio-row input{width:18px;height:18px;accent-color:var(--blue);}
+  .radio-col{display:flex;flex-direction:column;gap:11px;}
+  .radio-col label{display:flex;align-items:flex-start;gap:8px;cursor:pointer;font-size:14px;line-height:1.5;}
+  .radio-col input{width:18px;height:18px;margin-top:2px;flex-shrink:0;accent-color:var(--blue);}
+
+  /* 勤務ブロック（日付＋形態＋時間） */
+  .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;}
+  .row .grow{flex:1;min-width:120px;}
+  .time-row{display:flex;gap:8px;align-items:center;margin-top:10px;flex-wrap:wrap;}
+  .time-fields{display:inline-flex;gap:8px;align-items:center;flex-wrap:wrap;transition:opacity .15s;}
+  .time-fields.off{opacity:.35;pointer-events:none;}
+  .time-row select{width:74px;}
+  .sep{color:var(--muted);font-weight:700;}
+  .worked{color:var(--green);font-weight:700;font-size:14px;margin-top:8px;}
+
+  .hint{color:var(--muted);font-size:13px;margin-top:6px;}
+  .dummy-note{background:#fff7e6;border:1px solid #ffe0a3;color:#8a5a00;
+    font-size:13px;border-radius:8px;padding:8px 11px;margin-bottom:14px;}
+
+  /* 「なし」チェック */
+  .nashi{display:flex;align-items:center;gap:6px;font-size:14px;color:var(--muted);cursor:pointer;}
+  .nashi input{width:16px;height:16px;accent-color:var(--blue);}
+  .disabled{opacity:.4;pointer-events:none;}
+
+  /* 出社希望日リスト */
+  .date-item{display:flex;gap:8px;align-items:center;margin-bottom:8px;}
+  .date-item input{flex:1;}
+  .btn-mini{border:1px solid var(--line);background:#fff;border-radius:8px;
+    padding:7px 12px;cursor:pointer;font:inherit;color:var(--muted);}
+  .btn-mini:hover{background:#f0f4f9;}
+  .btn-add{color:var(--blue);font-weight:700;border-color:var(--blue);}
+
+  /* 生成ボタン */
+  .btn-go{width:100%;background:var(--blue);color:#fff;border:none;
+    border-radius:var(--radius);padding:16px;font-size:17px;font-weight:700;
+    cursor:pointer;margin-top:6px;}
+  .btn-go:hover{background:var(--blue-deep);}
+
+  .preview-wrap{margin-top:18px;}
+  .preview-wrap label.title{font-weight:700;color:#33404d;margin-bottom:8px;display:block;}
+  #out,#out2,#out3{width:100%;min-height:150px;background:#f8fafc;font-size:14px;}
+
+  /* コピー完了トースト */
+  .toast{position:fixed;left:50%;bottom:30px;transform:translateX(-50%) translateY(20px);
+    background:var(--ink);color:#fff;padding:12px 22px;border-radius:30px;font-weight:700;
+    opacity:0;pointer-events:none;transition:.25s;font-size:15px;}
+  .toast.show{opacity:1;transform:translateX(-50%) translateY(0);}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="tabs">
+    <div class="tab active" data-tab="nippo">日報</div>
+    <div class="tab" data-tab="shift">シフト変更</div>
+    <div class="tab" data-tab="shussha">出社依頼</div>
+  </div>
+
+  <!-- ======================= 日報 ======================= -->
+  <section class="card" id="tab-nippo">
+    <h1>日報作成</h1>
+
+    <div class="field">
+      <label class="title">挨拶の結び</label>
+      <div class="radio-row">
+        <label><input type="radio" name="musubi" value="終わります！" checked> 終わります！</label>
+        <label><input type="radio" name="musubi" value="終わってます！"> 終わってます！</label>
+      </div>
+    </div>
+
+    <div class="field">
+      <label class="title">本日の勤務（日付 / 形態 / 時間）</label>
+      <div class="row">
+        <input type="date" id="n-date1" class="grow">
+        <select id="n-type1" class="grow">
+          <option>リモート</option><option>出社</option>
+        </select>
+      </div>
+      <div class="time-row">
+        <select id="n-sh1"></select><span class="sep">:</span><select id="n-sm1"></select>
+        <span class="sep">〜</span>
+        <select id="n-eh1"></select><span class="sep">:</span><select id="n-em1"></select>
+      </div>
+      <div class="worked" id="n-worked1">実働: -</div>
+    </div>
+
+    <div class="field">
+      <label class="title">学び・不明点・困っている事</label>
+      <textarea id="n-learn"></textarea>
+    </div>
+
+    <div class="field">
+      <label class="title">次回の予定（日付 / 形態 / 時間）</label>
+      <div class="row">
+        <input type="date" id="n-date2" class="grow">
+        <select id="n-type2" class="grow">
+          <option>リモート</option><option>出社</option>
+        </select>
+      </div>
+      <div class="time-row">
+        <select id="n-sh2"></select><span class="sep">:</span><select id="n-sm2"></select>
+        <span class="sep">〜</span>
+        <select id="n-eh2"></select><span class="sep">:</span><select id="n-em2"></select>
+      </div>
+      <div class="worked" id="n-worked2">実働: -</div>
+    </div>
+
+    <button class="btn-go" onclick="copyOut('out', genNippo)">コピー</button>
+
+    <div class="preview-wrap">
+      <label class="title">プレビュー（入力すると自動で更新されます）</label>
+      <textarea id="out" readonly></textarea>
+    </div>
+  </section>
+
+  <!-- ======================= シフト変更 ======================= -->
+  <section class="card" id="tab-shift" hidden>
+    <h1>シフト変更依頼</h1>
+
+    <div class="dummy-note">※ 宛名はダミーのまま出力されます。コピー後、Slackで本物のメンションに置き換えてください。</div>
+
+    <div class="field">
+      <label class="title">日付</label>
+      <input type="date" id="s-date" style="width:100%;">
+    </div>
+
+    <div class="field">
+      <label class="title">変更前</label>
+      <div class="time-row">
+        <span class="time-fields" id="s-fields1">
+          <select id="s-sh1"></select><span class="sep">:</span><select id="s-sm1"></select>
+          <span class="sep">〜</span>
+          <select id="s-eh1"></select><span class="sep">:</span><select id="s-em1"></select>
+        </span>
+        <label class="nashi"><input type="checkbox" id="s-nashi1"> なし</label>
+      </div>
+    </div>
+
+    <div class="field">
+      <label class="title">変更後</label>
+      <div class="time-row">
+        <span class="time-fields" id="s-fields2">
+          <select id="s-sh2"></select><span class="sep">:</span><select id="s-sm2"></select>
+          <span class="sep">〜</span>
+          <select id="s-eh2"></select><span class="sep">:</span><select id="s-em2"></select>
+        </span>
+        <label class="nashi"><input type="checkbox" id="s-nashi2"> なし</label>
+      </div>
+    </div>
+
+    <div class="field">
+      <label class="title">理由</label>
+      <textarea id="s-reason" placeholder="例）体調不良のため"></textarea>
+    </div>
+
+    <div class="field">
+      <label class="title">末尾の文</label>
+      <div class="radio-col">
+        <label><input type="radio" name="s-foot" value="default" checked> デフォルト</label>
+        <label><input type="radio" name="s-foot" value="free"> 自由記述</label>
+      </div>
+      <textarea id="s-foot-free" placeholder="末尾に入れる文を入力" style="margin-top:10px;" hidden></textarea>
+    </div>
+
+    <button class="btn-go" onclick="copyOut('out2', genShift)">コピー</button>
+
+    <div class="preview-wrap">
+      <label class="title">プレビュー（入力すると自動で更新されます）</label>
+      <textarea id="out2" readonly></textarea>
+    </div>
+  </section>
+
+  <!-- ======================= 出社依頼 ======================= -->
+  <section class="card" id="tab-shussha" hidden>
+    <h1>出社依頼</h1>
+
+    <div class="dummy-note">※ 宛名はダミーのまま出力されます。コピー後、Slackで本物のメンションに置き換えてください。</div>
+
+    <div class="field">
+      <label class="title">Unit / 名前</label>
+      <div class="row">
+        <div class="grow" style="display:flex;align-items:center;gap:6px;">
+          <span>SNSunit</span>
+          <input type="text" id="o-unit" value="B" style="width:60px;text-align:center;">
+        </div>
+        <input type="text" id="o-name" class="grow" placeholder="名前">
+      </div>
+    </div>
+
+    <div class="field">
+      <label class="title">出社希望日（複数可）</label>
+      <div id="o-dates"></div>
+      <button type="button" class="btn-mini btn-add" onclick="addDate()">＋ 日付を追加</button>
+    </div>
+
+    <div class="field">
+      <label class="title">理由</label>
+      <textarea id="o-reason" placeholder="例）振替出社のため"></textarea>
+    </div>
+
+    <button class="btn-go" onclick="copyOut('out3', genShussha)">コピー</button>
+
+    <div class="preview-wrap">
+      <label class="title">プレビュー（入力すると自動で更新されます）</label>
+      <textarea id="out3" readonly></textarea>
+    </div>
+  </section>
+
+</div>
+
+<div class="toast" id="toast">コピーしました！</div>
+
+<script>
+/* =========================================================
+   ▼ 固定文（いつも同じ部分）はここを直せば変えられます
+   ========================================================= */
+const FIXED = {
+  nippoHead: "お疲れさまです。",                              // 結びの前
+  shiftTo: "@ユニットリーダー cc @インターンリーダー",          // シフト変更の宛名（ダミー）
+  shiftFoot: "ジョブカンにて申請済みですのでお手隙の際にご確認お願いいたします", // シフト変更の末尾（定型）
+  shusshaTo: "@出社曜日のユニットリーダー cc @自分の曜日のユニットリーダー", // 出社依頼の宛名（ダミー）
+  shusshaGreet: "お疲れ様です。",
+  shusshaAsk: "に出社させていただきたいのですが、お席空いてますでしょうか？\nご確認よろしくお願いいたします。",
+};
+
+const WD = ['日','月','火','水','木','金','土'];
+
+/* ---- 共通ヘルパー ---- */
+function pad(n){ return String(n).padStart(2,'0'); }
+
+// 日付 → "6/17（水）"（fullWidth=trueは全角カッコ）
+function fmtDate(value, fullWidth){
+  if(!value) return '';
+  const d = new Date(value + 'T00:00:00');
+  const m = d.getMonth()+1, day = d.getDate(), w = WD[d.getDay()];
+  return fullWidth ? `${m}/${day}（${w}）` : `${m}/${day}(${w})`;
+}
+
+// 実働時間を計算。6時間を超える勤務は休憩1時間を自動で差し引く
+// 例) 9:00-18:00 → 9時間 → 休憩1h → 8時間
+function calcHours(sh,sm,eh,em){
+  let mins = (eh*60+em) - (sh*60+sm);
+  if(mins < 0) mins += 24*60;
+  let h = mins/60;
+  if(h > 6) h -= 1;                 // 6時間超で休憩1時間を控除
+  return Number.isInteger(h) ? String(h) : h.toFixed(1);
+}
+
+/* ---- 時刻セレクトを作る ---- */
+function fillHours(sel, def){
+  for(let h=0; h<24; h++){
+    const o = document.createElement('option');
+    o.value = pad(h); o.textContent = pad(h);
+    if(h===def) o.selected = true;
+    sel.appendChild(o);
+  }
+}
+function fillMinutes(sel, def){
+  [0,15,30,45].forEach(m=>{
+    const o = document.createElement('option');
+    o.value = pad(m); o.textContent = pad(m);
+    if(m===def) o.selected = true;
+    sel.appendChild(o);
+  });
+}
+/* ---- 初期化：セレクトの中身と日付 ---- */
+function today(){ return new Date().toISOString().slice(0,10); }
+
+function g(id){ return document.getElementById(id); }
+function v(id){ return g(id).value; }
+
+window.addEventListener('DOMContentLoaded', ()=>{
+  // 日報の時刻（本日 9:00-18:00 / 次回 9:00-18:00）
+  fillHours(g('n-sh1'),9); fillMinutes(g('n-sm1'),0); fillHours(g('n-eh1'),18); fillMinutes(g('n-em1'),0);
+  fillHours(g('n-sh2'),9); fillMinutes(g('n-sm2'),0); fillHours(g('n-eh2'),18); fillMinutes(g('n-em2'),0);
+  g('n-date1').value = today(); g('n-date2').value = today();
+
+  // 実働の自動表示
+  ['n-sh1','n-sm1','n-eh1','n-em1'].forEach(id=>g(id).addEventListener('change',()=>updateWorked(1)));
+  ['n-sh2','n-sm2','n-eh2','n-em2'].forEach(id=>g(id).addEventListener('change',()=>updateWorked(2)));
+  updateWorked(1); updateWorked(2);
+
+  // シフトの時刻（15分刻み・分まで）変更前 13:00-18:00 / 変更後 14:00-18:00
+  fillHours(g('s-sh1'),13); fillMinutes(g('s-sm1'),0); fillHours(g('s-eh1'),18); fillMinutes(g('s-em1'),0);
+  fillHours(g('s-sh2'),14); fillMinutes(g('s-sm2'),0); fillHours(g('s-eh2'),18); fillMinutes(g('s-em2'),0);
+  g('s-date').value = today();
+  g('s-nashi1').addEventListener('change',()=>toggleNashi(1));
+  g('s-nashi2').addEventListener('change',()=>toggleNashi(2));
+
+  // 末尾の文：自由記述を選んだ時だけ入力欄を出す
+  document.querySelectorAll('input[name=s-foot]').forEach(r=>{
+    r.addEventListener('change',()=>{
+      g('s-foot-free').hidden = (document.querySelector('input[name=s-foot]:checked').value !== 'free');
+    });
+  });
+
+  // 出社依頼：最初の日付欄を1つ
+  addDate();
+
+  // --- リアルタイムプレビュー：各タブ内の入力が変わるたび再生成 ---
+  [['tab-nippo',genNippo],['tab-shift',genShift],['tab-shussha',genShussha]].forEach(([id,fn])=>{
+    g(id).addEventListener('input', fn);
+    g(id).addEventListener('change', fn);
+  });
+  // 初期表示
+  genNippo(); genShift(); genShussha();
+});
+
+// 実働表示更新
+function updateWorked(n){
+  const sh=+v('n-sh'+n), sm=+v('n-sm'+n), eh=+v('n-eh'+n), em=+v('n-em'+n);
+  g('n-worked'+n).textContent = '実働: ' + calcHours(sh,sm,eh,em) + 'h';
+}
+
+/* ===================== 日報 生成 ===================== */
+function genNippo(){
+  const musubi = document.querySelector('input[name=musubi]:checked').value;
+  const line = (n)=>{
+    const date = fmtDate(v('n-date'+n), true);
+    const h = calcHours(+v('n-sh'+n),+v('n-sm'+n),+v('n-eh'+n),+v('n-em'+n));
+    return `${date} ${v('n-sh'+n)}:${v('n-sm'+n)} - ${v('n-eh'+n)}:${v('n-em'+n)} (${h}時間) ${v('n-type'+n)}`;
+  };
+  const text =
+`${FIXED.nippoHead}${musubi}
+【本日の日付・時間】
+${line(1)}
+【本日の学び・不明点・困っている事】
+${v('n-learn').trim()}
+【次回の予定】
+${line(2)}`;
+  g('out').value = text;
+}
+
+/* ===================== シフト変更 生成 ===================== */
+function toggleNashi(n){
+  const off = g('s-nashi'+n).checked;
+  g('s-fields'+n).classList.toggle('off', off);                 // 見た目をグレーに＋操作不可
+  ['s-sh'+n,'s-sm'+n,'s-eh'+n,'s-em'+n].forEach(id=>g(id).disabled = off);
+}
+// 時刻を必ず "時:分" の形に（例 09:00 / 13:30）
+function shiftTime(hId,mId){
+  return `${v(hId)}:${v(mId)}`;
+}
+function genShift(){
+  const date = dateMD(v('s-date'));
+  const nashi1 = g('s-nashi1').checked, nashi2 = g('s-nashi2').checked;
+
+  const before = nashi1 ? 'なし' : `${shiftTime('s-sh1','s-sm1')}-${shiftTime('s-eh1','s-em1')}`;
+  const after  = nashi2 ? 'なし' : `${shiftTime('s-sh2','s-sm2')}-${shiftTime('s-eh2','s-em2')}`;
+
+  // 末尾の文（定型 or 自由記述）
+  const footMode = document.querySelector('input[name=s-foot]:checked').value;
+  const foot = (footMode === 'free') ? v('s-foot-free').trim() : FIXED.shiftFoot;
+
+  const text =
+`${FIXED.shiftTo}
+お疲れ様です。
+【シフト変更依頼】
+${date} ${before}→${after}
+【理由】
+${v('s-reason').trim()}
+
+${foot}`;
+  g('out2').value = text;
+}
+// "6/15"（曜日なし）
+function dateMD(value){
+  if(!value) return '';
+  const d = new Date(value+'T00:00:00');
+  return `${d.getMonth()+1}/${d.getDate()}`;
+}
+
+/* ===================== 出社依頼 生成 ===================== */
+function addDate(){
+  const box = document.getElementById('o-dates');
+  const row = document.createElement('div');
+  row.className = 'date-item';
+  const inp = document.createElement('input');
+  inp.type = 'date'; inp.value = today();
+  const del = document.createElement('button');
+  del.type='button'; del.className='btn-mini'; del.textContent='削除';
+  del.onclick = ()=>{ if(box.children.length>1){ row.remove(); genShussha(); } };
+  row.appendChild(inp); row.appendChild(del);
+  box.appendChild(row);
+  genShussha();
+}
+function genShussha(){
+  const dates = [...document.querySelectorAll('#o-dates input[type=date]')]
+    .map(i=>i.value).filter(Boolean)
+    .map(val=>fmtDate(val,false))   // "6/17(水)"
+    .join(',');
+
+  const text =
+`${FIXED.shusshaTo}
+${FIXED.shusshaGreet}
+SNSunit${v('o-unit').trim()}の${v('o-name').trim()}です。
+${dates}${FIXED.shusshaAsk}
+【理由】
+${v('o-reason').trim()}`;
+  g('out3').value = text;
+}
+
+/* ===================== 出力＆コピー ===================== */
+// ボタン用：最新の内容を生成してからコピー
+function copyOut(id, render){
+  render();
+  copyText(g(id).value);
+}
+function copyText(text){
+  if(navigator.clipboard && navigator.clipboard.writeText){
+    navigator.clipboard.writeText(text).then(showToast).catch(()=>fallbackCopy(text));
+  }else{
+    fallbackCopy(text);
+  }
+}
+function fallbackCopy(text){
+  const ta = document.createElement('textarea');
+  ta.value = text; document.body.appendChild(ta); ta.select();
+  try{ document.execCommand('copy'); showToast(); }catch(e){}
+  ta.remove();
+}
+let toastTimer;
+function showToast(){
+  const t = document.getElementById('toast');
+  t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(()=>t.classList.remove('show'), 1800);
+}
+
+/* ===================== タブ切替 ===================== */
+document.querySelectorAll('.tab').forEach(tab=>{
+  tab.addEventListener('click', ()=>{
+    document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
+    tab.classList.add('active');
+    const name = tab.dataset.tab;
+    document.getElementById('tab-nippo').hidden   = (name!=='nippo');
+    document.getElementById('tab-shift').hidden   = (name!=='shift');
+    document.getElementById('tab-shussha').hidden = (name!=='shussha');
+  });
+});
+</script>
+</body>
+</html>
