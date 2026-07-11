@@ -70,6 +70,14 @@
   .time-row{display:flex;gap:8px;align-items:center;margin-top:10px;flex-wrap:wrap;}
   .time-fields{display:inline-flex;gap:8px;align-items:center;flex-wrap:wrap;transition:opacity .15s;}
   .time-fields.off{opacity:.35;pointer-events:none;}
+
+  /* シフトブロック（複数追加） */
+  .shift-block{border:1px solid var(--line);border-radius:12px;padding:16px 15px;margin-bottom:14px;background:#fbfdff;}
+  .block-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;}
+  .block-title{font-weight:700;color:var(--blue);font-size:15px;}
+  .shift-block label.sub{display:block;font-weight:700;color:#33404d;margin:14px 0 7px;font-size:14px;}
+  .shift-block label.sub:first-of-type{margin-top:0;}
+  .shift-block textarea{min-height:64px;}
   .time-row select{width:74px;}
   .sep{color:var(--muted);font-weight:700;}
   .worked{color:var(--green);font-weight:700;font-size:14px;margin-top:8px;}
@@ -180,41 +188,10 @@
 
     <div class="dummy-note">※ 宛名はダミーのまま出力されます。コピー後、Slackで本物のメンションに置き換えてください。</div>
 
-    <div class="field">
-      <label class="title">日付</label>
-      <input type="date" id="s-date" style="width:100%;">
-    </div>
+    <div id="s-blocks"></div>
+    <button type="button" class="btn-mini btn-add" onclick="addShift()">＋ シフトを追加</button>
 
-    <div class="field">
-      <label class="title">変更前</label>
-      <div class="time-row">
-        <span class="time-fields" id="s-fields1">
-          <select id="s-sh1"></select><span class="sep">:</span><select id="s-sm1"></select>
-          <span class="sep">〜</span>
-          <select id="s-eh1"></select><span class="sep">:</span><select id="s-em1"></select>
-        </span>
-        <label class="nashi"><input type="checkbox" id="s-nashi1"> なし</label>
-      </div>
-    </div>
-
-    <div class="field">
-      <label class="title">変更後</label>
-      <div class="time-row">
-        <span class="time-fields" id="s-fields2">
-          <select id="s-sh2"></select><span class="sep">:</span><select id="s-sm2"></select>
-          <span class="sep">〜</span>
-          <select id="s-eh2"></select><span class="sep">:</span><select id="s-em2"></select>
-        </span>
-        <label class="nashi"><input type="checkbox" id="s-nashi2"> なし</label>
-      </div>
-    </div>
-
-    <div class="field">
-      <label class="title">理由</label>
-      <textarea id="s-reason" placeholder="例）体調不良のため"></textarea>
-    </div>
-
-    <div class="field">
+    <div class="field" style="margin-top:24px;">
       <label class="title">末尾の文</label>
       <div class="radio-col">
         <label><input type="radio" name="s-foot" value="default" checked> デフォルト</label>
@@ -341,12 +318,8 @@ window.addEventListener('DOMContentLoaded', ()=>{
   ['n-sh2','n-sm2','n-eh2','n-em2'].forEach(id=>g(id).addEventListener('change',()=>updateWorked(2)));
   updateWorked(1); updateWorked(2);
 
-  // シフトの時刻（15分刻み・分まで）変更前 13:00-18:00 / 変更後 14:00-18:00
-  fillHours(g('s-sh1'),13); fillMinutes(g('s-sm1'),0); fillHours(g('s-eh1'),18); fillMinutes(g('s-em1'),0);
-  fillHours(g('s-sh2'),14); fillMinutes(g('s-sm2'),0); fillHours(g('s-eh2'),18); fillMinutes(g('s-em2'),0);
-  g('s-date').value = today();
-  g('s-nashi1').addEventListener('change',()=>toggleNashi(1));
-  g('s-nashi2').addEventListener('change',()=>toggleNashi(2));
+  // シフト変更：最初のシフトブロックを1つ
+  addShift();
 
   // 末尾の文：自由記述を選んだ時だけ入力欄を出す
   document.querySelectorAll('input[name=s-foot]').forEach(r=>{
@@ -393,21 +366,90 @@ ${line(2)}`;
 }
 
 /* ===================== シフト変更 生成 ===================== */
-function toggleNashi(n){
-  const off = g('s-nashi'+n).checked;
-  g('s-fields'+n).classList.toggle('off', off);                 // 見た目をグレーに＋操作不可
-  ['s-sh'+n,'s-sm'+n,'s-eh'+n,'s-em'+n].forEach(id=>g(id).disabled = off);
+// シフトブロックを1つ追加する
+function addShift(){
+  const box = g('s-blocks');
+  const block = document.createElement('div');
+  block.className = 'shift-block';
+  block.innerHTML =
+    `<div class="block-head">
+       <span class="block-title">シフト</span>
+       <button type="button" class="btn-mini del-shift">削除</button>
+     </div>
+     <label class="sub">日付</label>
+     <input type="date" class="sb-date" style="width:100%;">
+     <label class="sub">変更前</label>
+     <div class="time-row" data-side="before">
+       <span class="time-fields">
+         <select class="t-sh"></select><span class="sep">:</span><select class="t-sm"></select>
+         <span class="sep">〜</span>
+         <select class="t-eh"></select><span class="sep">:</span><select class="t-em"></select>
+       </span>
+       <label class="nashi"><input type="checkbox" class="t-nashi"> なし</label>
+     </div>
+     <label class="sub">変更後</label>
+     <div class="time-row" data-side="after">
+       <span class="time-fields">
+         <select class="t-sh"></select><span class="sep">:</span><select class="t-sm"></select>
+         <span class="sep">〜</span>
+         <select class="t-eh"></select><span class="sep">:</span><select class="t-em"></select>
+       </span>
+       <label class="nashi"><input type="checkbox" class="t-nashi"> なし</label>
+     </div>
+     <label class="sub">理由</label>
+     <textarea class="sb-reason" placeholder="例）体調不良のため"></textarea>`;
+  box.appendChild(block);
+
+  block.querySelector('.sb-date').value = today();
+
+  // 各サイド（変更前／変更後）の時刻セレクトを埋める＋「なし」トグル
+  block.querySelectorAll('.time-row').forEach(row=>{
+    const sels = row.querySelectorAll('select');           // [開始時,開始分,終了時,終了分]
+    const startH = (row.dataset.side === 'before') ? 13 : 14;
+    fillHours(sels[0],startH); fillMinutes(sels[1],0);
+    fillHours(sels[2],18);     fillMinutes(sels[3],0);
+
+    const chk = row.querySelector('.t-nashi');
+    const fields = row.querySelector('.time-fields');
+    chk.addEventListener('change',()=>{
+      fields.classList.toggle('off', chk.checked);          // 見た目グレー＋操作不可
+      sels.forEach(s=>s.disabled = chk.checked);
+      genShift();
+    });
+  });
+
+  // 削除ボタン（最後の1個は消せない）
+  block.querySelector('.del-shift').addEventListener('click',()=>{
+    if(box.children.length > 1){ block.remove(); renumberShifts(); genShift(); }
+  });
+
+  renumberShifts();
+  genShift();
 }
-// 時刻を必ず "時:分" の形に（例 09:00 / 13:30）
-function shiftTime(hId,mId){
-  return `${v(hId)}:${v(mId)}`;
+// ブロックの見出しに番号を振る（シフト①②③…）
+function renumberShifts(){
+  const nums = '①②③④⑤⑥⑦⑧⑨⑩';
+  [...g('s-blocks').children].forEach((b,i)=>{
+    b.querySelector('.block-title').textContent = 'シフト' + (nums[i] || ('#'+(i+1)));
+  });
 }
 function genShift(){
-  const date = dateMD(v('s-date'));
-  const nashi1 = g('s-nashi1').checked, nashi2 = g('s-nashi2').checked;
+  const blocks = [...g('s-blocks').children];
+  const lines = [], reasons = [];
 
-  const before = nashi1 ? 'なし' : `${shiftTime('s-sh1','s-sm1')}-${shiftTime('s-eh1','s-em1')}`;
-  const after  = nashi2 ? 'なし' : `${shiftTime('s-sh2','s-sm2')}-${shiftTime('s-eh2','s-em2')}`;
+  // 1つのサイド（変更前 or 変更後）を "13:00-18:00" or "なし" に
+  const readSide = (row)=>{
+    if(row.querySelector('.t-nashi').checked) return 'なし';
+    const s = row.querySelectorAll('select');
+    return `${s[0].value}:${s[1].value}-${s[2].value}:${s[3].value}`;
+  };
+
+  blocks.forEach(b=>{
+    const date = dateMD(b.querySelector('.sb-date').value);
+    const rows = b.querySelectorAll('.time-row');
+    lines.push(`${date} ${readSide(rows[0])}→${readSide(rows[1])}`);
+    reasons.push(`${date} ${b.querySelector('.sb-reason').value.trim()}`);
+  });
 
   // 末尾の文（定型 or 自由記述）
   const footMode = document.querySelector('input[name=s-foot]:checked').value;
@@ -417,9 +459,9 @@ function genShift(){
 `${FIXED.shiftTo}
 お疲れ様です。
 【シフト変更依頼】
-${date} ${before}→${after}
+${lines.join('\n')}
 【理由】
-${v('s-reason').trim()}
+${reasons.join('\n')}
 
 ${foot}`;
   g('out2').value = text;
